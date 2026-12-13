@@ -80,8 +80,8 @@ final class Pipeline implements PipelineInterface
     /**
      * Executes the chain with the provided handler as its terminal.
      *
-     * The chain is composed per call because the terminal varies between
-     * invocations and cannot be memoized.
+     * The first middleware runs directly. Its continuation is built for
+     * each call because the caller supplies the terminal handler.
      *
      * @throws RuntimeException If the pipeline is passed as its own handler.
      */
@@ -93,7 +93,15 @@ final class Pipeline implements PipelineInterface
             throw new RuntimeException('Cannot use pipeline as its own handler.');
         }
 
-        return ChainComposer::compose($this->middlewares, $handler)->handle($request);
+        if ($this->middlewares === []) {
+            return $handler->handle($request);
+        }
+
+        $next = isset($this->middlewares[1])
+            ? ChainComposer::compose($this->middlewares, $handler, skipFirst: true)
+            : $handler;
+
+        return $this->middlewares[0]->process($request, $next);
     }
 
     /**

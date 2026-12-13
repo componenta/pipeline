@@ -171,6 +171,56 @@ describe('Pipeline::process()', function () {
             ->and($externalTerminal->calls)->toBe(1);
     });
 
+    it('passes the supplied handler itself to a single middleware', function () {
+        $middleware = new class implements MiddlewareInterface {
+            public RequestHandlerInterface $received;
+
+            public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+            {
+                $this->received = $handler;
+
+                return new Response(403);
+            }
+        };
+        $terminal = new RecordingHandler(new Response());
+        $pipeline = new Pipeline([$middleware]);
+
+        $response = $pipeline->process(new ServerRequest('GET', '/'), $terminal);
+
+        expect($response->getStatusCode())->toBe(403)
+            ->and($middleware->received)->toBe($terminal)
+            ->and($terminal->calls)->toBe(0);
+    });
+
+    it('keeps a saved continuation bound to the remaining middleware and original terminal', function () {
+        $first = new class implements MiddlewareInterface {
+            public RequestHandlerInterface $next;
+
+            public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+            {
+                $this->next = $handler;
+
+                return $handler->handle($request);
+            }
+        };
+        $log = [];
+        $pipeline = new Pipeline([
+            $first,
+            new RecordingMiddleware('second', $log),
+            new RecordingMiddleware('third', $log),
+        ], new ThrowingHandler());
+        $request = new ServerRequest('GET', '/');
+        $original = new Response(201);
+        $other = new Response(202);
+
+        expect($pipeline->process($request, new RecordingHandler($original)))->toBe($original);
+        $saved = $first->next;
+
+        expect($pipeline->process($request, new RecordingHandler($other)))->toBe($other)
+            ->and($saved->handle($request))->toBe($original)
+            ->and($log)->toBe(['second', 'third', 'second', 'third', 'second', 'third']);
+    });
+
     it('forwards the request to the external handler when no middleware are configured', function () {
         $externalTerminal = new RecordingHandler(new Response());
 
