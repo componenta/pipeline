@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Http\Middleware;
 
+use Componenta\Stdlib\StreamWriter;
 use JsonException;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -27,7 +28,7 @@ final readonly class NotFoundHandler implements RequestHandlerInterface
     {
         $response = $this->factory->createResponse(404);
 
-        $response->getBody()->write(json_encode(
+        StreamWriter::write($response->getBody(), json_encode(
             ['status' => 404, 'message' => 'Not Found'],
             JSON_THROW_ON_ERROR,
         ));
